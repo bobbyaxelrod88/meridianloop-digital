@@ -3,59 +3,89 @@
    --------------------------------------------------------------------------
    Everything contact-related lives here. To go live, change these values only.
 
-   phone            PLACEHOLDER. Replace "(XXX) XXX-XXXX" with the real business
-                    number once it exists. While it still contains "X", the site
-                    shows it as a non-clickable placeholder.
-   phoneIsPlaceholder  Set to false after entering the real number (optional;
-                    the site also detects placeholder "X"s automatically).
-   email            PLACEHOLDER until the hello@ mailbox is live.
-   emailIsPlaceholder  Set to false once the mailbox is live.
-   formEndpoint     Leave "" for local preview mode (the form validates and shows
-                    a preview notice, nothing is sent). To deliver submissions,
-                    paste a form endpoint URL (e.g. Formspree, Basin, Getform,
-                    Web3Forms). The form POSTs JSON to it.
+   email            Public contact email shown on the site.
+   phone            Public business phone. Leave "" to hide the phone everywhere
+                    on the site (no empty rows or stray separators). When set to
+                    a real number, it appears in the header, contact card, and
+                    footer as a clickable tel: link.
+   phoneIsPlaceholder  Set to true only while phone holds a placeholder value;
+                    placeholders are never shown publicly.
+   formEndpoint     Leave "" for preview mode (the form validates and shows a
+                    notice pointing visitors to the contact email; nothing is
+                    sent). To deliver submissions, paste a form endpoint URL
+                    (e.g. Formspree, Basin, Getform, Web3Forms). The form POSTs
+                    JSON to it.
    ========================================================================== */
 const SITE_CONFIG = {
-  phone: "(XXX) XXX-XXXX",          // PLACEHOLDER — not a real phone number
-  phoneIsPlaceholder: true,
-  email: "hello@meridianloopdigital.com", // PLACEHOLDER until mailbox is live
-  emailIsPlaceholder: true,
+  email: "Chris@meridianloopdigital.com",
+  phone: "",                        // no public phone for now
+  phoneIsPlaceholder: false,
   formEndpoint: ""                  // e.g. "https://formspree.io/f/xxxxxxx"
 };
 
 (function () {
   "use strict";
 
-  var phoneIsPlaceholder = SITE_CONFIG.phoneIsPlaceholder || /x/i.test(SITE_CONFIG.phone);
-  var digits = SITE_CONFIG.phone.replace(/[^\d+]/g, "");
+  var phone = String(SITE_CONFIG.phone || "").trim();
+  var phoneIsPlaceholder = SITE_CONFIG.phoneIsPlaceholder || /x/i.test(phone);
+  var showPhone = !!phone && !phoneIsPlaceholder;
+  var digits = phone.replace(/[^\d+]/g, "");
 
-  // Phone placeholders / links
+  function phoneLink(extra) {
+    var a = document.createElement("a");
+    a.href = "tel:" + digits;
+    a.setAttribute("data-phone-slot", "");
+    a.textContent = phone;
+    if (extra) a.className = extra;
+    return a;
+  }
+  function separator() {
+    var sep = document.createElement("span");
+    sep.className = "sep"; sep.setAttribute("aria-hidden", "true"); sep.innerHTML = "&middot;";
+    return sep;
+  }
+
+  // Public phone markup left in the HTML: hide it when no real number is set.
   document.querySelectorAll("[data-phone]").forEach(function (el) {
-    el.textContent = SITE_CONFIG.phone;
-    if (phoneIsPlaceholder) {
-      el.setAttribute("title", "Phone number coming soon (placeholder)");
-      el.classList.add("is-placeholder");
+    var row = el.closest(".phone-link, .contact-phone") || el;
+    if (!showPhone) {
+      var prev = row.previousElementSibling;
+      if (prev && prev.classList.contains("sep")) prev.remove();
+      row.remove();
     } else {
+      el.textContent = phone;
       el.removeAttribute("title");
-      if (el.tagName !== "A" && digits) {
-        var a = document.createElement("a");
-        a.href = "tel:" + digits;
-        a.textContent = SITE_CONFIG.phone;
-        a.className = el.className;
-        el.replaceWith(a);
-      }
     }
   });
+
+  // Otherwise inject the phone where it belongs, only when a real number is set.
+  if (showPhone) {
+    var nav = document.querySelector(".nav-actions");
+    if (nav && !nav.querySelector("[data-phone], [data-phone-slot]")) {
+      nav.insertBefore(phoneLink("phone-link"), nav.firstChild);
+    }
+    var card = document.querySelector(".contact-card");
+    if (card && !card.querySelector("[data-phone], [data-phone-slot]")) {
+      var row = document.createElement("p");
+      row.className = "contact-phone";
+      row.appendChild(document.createTextNode("Or call "));
+      var sp = phoneLink(); row.appendChild(sp);
+      var emailP = card.querySelector("[data-email]");
+      emailP = emailP ? emailP.closest("p") : null;
+      if (emailP) emailP.after(row); else card.appendChild(row);
+    }
+    var fLine = document.querySelector(".footer-line");
+    if (fLine && !fLine.querySelector("[data-phone], [data-phone-slot]")) {
+      var emailA = fLine.querySelector("[data-email]");
+      if (emailA) emailA.after(separator(), phoneLink());
+    }
+  }
 
   // Email
   document.querySelectorAll("[data-email]").forEach(function (el) {
     el.textContent = SITE_CONFIG.email;
     if (el.tagName === "A") el.setAttribute("href", "mailto:" + SITE_CONFIG.email);
-    if (SITE_CONFIG.emailIsPlaceholder) el.setAttribute("title", "Email address placeholder until the mailbox is live");
   });
-
-  var note = document.querySelector("[data-contact-note]");
-  if (note && (phoneIsPlaceholder || SITE_CONFIG.emailIsPlaceholder)) note.hidden = false;
 
   // Year
   document.querySelectorAll("[data-year]").forEach(function (el) {
