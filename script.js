@@ -10,17 +10,16 @@
                     footer as a clickable tel: link.
    phoneIsPlaceholder  Set to true only while phone holds a placeholder value;
                     placeholders are never shown publicly.
-   formEndpoint     Leave "" for preview mode (the form validates and shows a
-                    notice pointing visitors to the contact email; nothing is
-                    sent). To deliver submissions, paste a form endpoint URL
-                    (e.g. Formspree, Basin, Getform, Web3Forms). The form POSTs
-                    JSON to it.
+   formEndpoint     Formsubmit AJAX endpoint that delivers audit requests to
+                    the inbox above. Leave "" for preview mode (the form
+                    validates and shows a notice pointing visitors to the
+                    contact email; nothing is sent).
    ========================================================================== */
 const SITE_CONFIG = {
   email: "Chris@meridianloopdigital.com",
   phone: "",                        // no public phone for now
   phoneIsPlaceholder: false,
-  formEndpoint: ""                  // e.g. "https://formspree.io/f/xxxxxxx"
+  formEndpoint: "https://formsubmit.co/ajax/Chris@meridianloopdigital.com"
 };
 
 (function () {
@@ -170,39 +169,67 @@ const SITE_CONFIG = {
       return;
     }
 
+    // Honeypot: bots fill hidden fields, people don't. Pretend it worked.
+    var honey = form.elements._honey;
+    if (honey && honey.value) {
+      form.reset();
+      setStatus("success", "Thanks! Your free audit request is in.");
+      return;
+    }
+
+    var visitorEmail = form.elements.email.value.trim();
     var data = {
-      name: form.elements.name.value.trim(),
-      business: form.elements.business.value.trim(),
-      website: form.elements.website.value.trim(),
-      email: form.elements.email.value.trim(),
-      phone: form.elements.phone.value.trim(),
-      city: form.elements.city.value,
-      help: Array.prototype.map.call(form.querySelectorAll('input[name="help"]:checked'), function (c) { return c.value; }),
-      notes: form.elements.notes.value.trim()
+      "Name": form.elements.name.value.trim(),
+      "Business Name": form.elements.business.value.trim(),
+      "Website": form.elements.website.value.trim() || "(not provided)",
+      "Email": visitorEmail,
+      "Phone": form.elements.phone.value.trim() || "(not provided)",
+      "City": form.elements.city.value || "(not selected)",
+      "Help Needed": Array.prototype.map.call(form.querySelectorAll('input[name="help"]:checked'), function (c) { return c.value; }).join(", ") || "(none selected)",
+      "Notes": form.elements.notes.value.trim() || "(none)",
+      "_subject": "New Free 5-Minute Audit Request — MeridianLoop Digital",
+      "_template": "table",
+      "_replyto": visitorEmail,
+      "_captcha": "false",
+      "_honey": ""
     };
 
     if (!SITE_CONFIG.formEndpoint) {
       // Local preview: no backend connected yet.
-      setStatus("info", "Thanks, " + data.name + "! This is a local preview, so your request was not sent yet. " +
+      setStatus("info", "Thanks, " + data["Name"] + "! This is a local preview, so your request was not sent yet. " +
         "Once the form is connected, audit requests will be delivered to " + SITE_CONFIG.email + ".");
       return;
     }
 
     var btn = form.querySelector('button[type="submit"]');
+    var btnLabel = btn.textContent;
     btn.disabled = true;
-    setStatus("info", "Sending…");
+    btn.textContent = "Sending...";
+    btn.setAttribute("aria-busy", "true");
+    setStatus("info", "Sending...");
+
+    var failMsg = "Sorry, we couldn't send your request right now. Please email us at " +
+      SITE_CONFIG.email + " and we'll get your free audit started.";
+
     fetch(SITE_CONFIG.formEndpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Accept": "application/json" },
       body: JSON.stringify(data)
     }).then(function (res) {
       if (!res.ok) throw new Error("HTTP " + res.status);
+      return res.json().catch(function () { return {}; });
+    }).then(function (result) {
+      // Formsubmit replies 200 with success "true"/"false" (e.g. while the form awaits activation).
+      if (result && String(result.success).toLowerCase() === "false") throw new Error(result.message || "not accepted");
       form.reset();
-      setStatus("success", "Thanks! Your audit request was sent. We'll reply by email soon.");
+      setStatus("success", "Thanks! Your free audit request is in. We'll review your site and reply to " +
+        visitorEmail + " shortly.");
     }).catch(function () {
-      setStatus("error", "Sorry, something went wrong sending your request. Please email " + SITE_CONFIG.email + " instead.");
+      setStatus("error", failMsg);
     }).finally(function () {
       btn.disabled = false;
+      btn.textContent = btnLabel;
+      btn.removeAttribute("aria-busy");
     });
   });
 })();
