@@ -367,7 +367,7 @@ a:hover { color: var(--navy); }
   border-radius: 20px; padding: 12px 12px 0; box-shadow: var(--shadow-lg);
 }
 .about-photo-card picture { display: block; }
-.about-photo-card img { width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 12px; background: #d9d9d9; }
+.about-photo-card img { width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 12px; background: #d9d9d9; }
 .about-caption { display: flex; flex-direction: column; gap: 2px; padding: 16px 8px 18px; text-align: center; }
 .about-caption-name { font-family: var(--font-head); font-weight: 800; font-size: 1.12rem; color: var(--navy); }
 .about-caption-role { font-size: 0.92rem; font-weight: 500; color: var(--slate); }
