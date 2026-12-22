@@ -10,16 +10,20 @@
                     footer as a clickable tel: link.
    phoneIsPlaceholder  Set to true only while phone holds a placeholder value;
                     placeholders are never shown publicly.
-   formEndpoint     Formsubmit AJAX endpoint that delivers audit requests to
-                    the inbox above. Leave "" for preview mode (the form
-                    validates and shows a notice pointing visitors to the
-                    contact email; nothing is sent).
+   formEndpoint     Web3Forms endpoint that delivers audit requests to the
+                    inbox above (recipient is set on the Web3Forms side).
+                    Leave formEndpoint "" for preview mode (the form validates
+                    and shows a notice pointing visitors to the contact email;
+                    nothing is sent).
+   web3formsAccessKey  Public Web3Forms access key for this form (safe to
+                    expose in client-side code).
    ========================================================================== */
 const SITE_CONFIG = {
   email: "Chris@meridianloopdigital.com",
   phone: "",                        // no public phone for now
   phoneIsPlaceholder: false,
-  formEndpoint: "https://formsubmit.co/ajax/Chris@meridianloopdigital.com"
+  formEndpoint: "https://api.web3forms.com/submit",
+  web3formsAccessKey: "7e754df8-8a06-450d-ba47-807f832a673f"
 };
 
 (function () {
@@ -170,33 +174,35 @@ const SITE_CONFIG = {
     }
 
     // Honeypot: bots fill hidden fields, people don't. Pretend it worked.
-    var honey = form.elements._honey;
-    if (honey && honey.value) {
+    var honey = form.elements.botcheck;
+    if (honey && (honey.checked || (honey.type !== "checkbox" && honey.value))) {
       form.reset();
       setStatus("success", "Thanks! Your free audit request is in.");
       return;
     }
 
     var visitorEmail = form.elements.email.value.trim();
+    var visitorName = form.elements.name.value.trim();
+    var helpNeeded = Array.prototype.map.call(form.querySelectorAll('input[name="help"]:checked'), function (c) { return c.value; }).join(", ") || "(none selected)";
     var data = {
-      "Name": form.elements.name.value.trim(),
-      "Business Name": form.elements.business.value.trim(),
-      "Website": form.elements.website.value.trim() || "(not provided)",
-      "Email": visitorEmail,
-      "Phone": form.elements.phone.value.trim() || "(not provided)",
-      "City": form.elements.city.value || "(not selected)",
-      "Help Needed": Array.prototype.map.call(form.querySelectorAll('input[name="help"]:checked'), function (c) { return c.value; }).join(", ") || "(none selected)",
-      "Notes": form.elements.notes.value.trim() || "(none)",
-      "_subject": "New Free 5-Minute Audit Request — MeridianLoop Digital",
-      "_template": "table",
-      "_replyto": visitorEmail,
-      "_captcha": "false",
-      "_honey": ""
+      access_key: SITE_CONFIG.web3formsAccessKey,
+      subject: "New Free 5-Minute Audit Request — MeridianLoop Digital",
+      from_name: "MeridianLoop Digital Website",
+      replyto: visitorEmail,
+      botcheck: "",
+      name: visitorName,
+      business: form.elements.business.value.trim(),
+      email: visitorEmail,
+      phone: form.elements.phone.value.trim() || "(not provided)",
+      website: form.elements.website.value.trim() || "(not provided)",
+      city: form.elements.city.value || "(not selected)",
+      service: helpNeeded,
+      notes: form.elements.notes.value.trim() || "(none)"
     };
 
     if (!SITE_CONFIG.formEndpoint) {
       // Local preview: no backend connected yet.
-      setStatus("info", "Thanks, " + data["Name"] + "! This is a local preview, so your request was not sent yet. " +
+      setStatus("info", "Thanks, " + visitorName + "! This is a local preview, so your request was not sent yet. " +
         "Once the form is connected, audit requests will be delivered to " + SITE_CONFIG.email + ".");
       return;
     }
@@ -216,11 +222,13 @@ const SITE_CONFIG = {
       headers: { "Content-Type": "application/json", "Accept": "application/json" },
       body: JSON.stringify(data)
     }).then(function (res) {
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      return res.json().catch(function () { return {}; });
+      return res.json().catch(function () { return {}; }).then(function (result) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return result;
+      });
     }).then(function (result) {
-      // Formsubmit replies 200 with success "true"/"false" (e.g. while the form awaits activation).
-      if (result && String(result.success).toLowerCase() === "false") throw new Error(result.message || "not accepted");
+      // Web3Forms replies with { success: true|false, message: "..." }.
+      if (!result || result.success !== true) throw new Error((result && result.message) || "not accepted");
       form.reset();
       setStatus("success", "Thanks! Your free audit request is in. We'll review your site and reply to " +
         visitorEmail + " shortly.");
